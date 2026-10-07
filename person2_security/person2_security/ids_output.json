@@ -1,0 +1,68 @@
+{
+    "normal": {
+        "metrics": {
+            "total_data_packets": 39574,
+            "total_control_packets": 72,
+            "data_packets_errored": 18,
+            "control_packets_errored": 0,
+            "data_packets_collided": 0,
+            "control_packets_collided": 0,
+            "bytes_transmitted": 21889662,
+            "payload_transmitted": 20252672,
+            "overhead_transmitted": 1636990
+        },
+        "error_rate": 0.0455,
+        "overhead_ratio": 7.4784,
+        "alerts": [],
+        "health_score": 100,
+        "health_status": "HEALTHY"
+    },
+    "mixed": {
+        "metrics": {
+            "total_data_packets": 119526,
+            "total_control_packets": 72,
+            "data_packets_errored": 52,
+            "control_packets_errored": 0,
+            "data_packets_collided": 0,
+            "control_packets_collided": 0,
+            "bytes_transmitted": 66103144,
+            "payload_transmitted": 61170688,
+            "overhead_transmitted": 4932456
+        },
+        "error_rate": 0.0435,
+        "overhead_ratio": 7.4618,
+        "alerts": [
+            {
+                "type": "ELEVATED_TRAFFIC_VOLUME",
+                "severity": "MEDIUM",
+                "message": "Elevated network traffic volume detected"
+            }
+        ],
+        "health_score": 70,
+        "health_status": "WARNING"
+    },
+    "heavy": {
+        "metrics": {
+            "total_data_packets": 395690,
+            "total_control_packets": 72,
+            "data_packets_errored": 192,
+            "control_packets_errored": 0,
+            "data_packets_collided": 0,
+            "control_packets_collided": 0,
+            "bytes_transmitted": 218821836,
+            "payload_transmitted": 202494976,
+            "overhead_transmitted": 16326860
+        },
+        "error_rate": 0.0485,
+        "overhead_ratio": 7.4613,
+        "alerts": [
+            {
+                "type": "HIGH_TRAFFIC_VOLUME",
+                "severity": "HIGH",
+                "message": "Very high network traffic volume detected"
+            }
+        ],
+        "health_score": 40,
+        "health_status": "POOR"
+    }
+}
