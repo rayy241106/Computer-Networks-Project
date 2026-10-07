@@ -10,9 +10,9 @@ analyzer = NetSimSecurityAnalyzer()
 
 # NetSim files
 files = [
-    "normal_trafic_results.csv",
-    "mixed_trafic_results.csv",
-    "heavy_trafic_results.csv"
+    "data/normal_trafic_results.csv",
+    "data/mixed_trafic_results.csv",
+    "data/heavy_trafic_results.csv"
 ]
 
 
