@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Network Security Dashboard</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+    <header>
+
+    <h1>Network Security Dashboard</h1>
+
+    <p>Computer Networks Monitoring System</p>
+
+    <div class="system-status">
+
+        <span id="connectionIndicator">●</span>
+
+        <span id="connectionStatus">
+            Checking backend...
+        </span>
+
+        <span class="separator">|</span>
+
+        <span>
+            Last Updated:
+        </span>
+
+        <span id="lastUpdated">
+            --:--:--
+        </span>
+
+    </div>
+
+</header>
+
+    <main>
+        <div class="dashboard-controls">
+
+    <button id="refreshButton">
+        Refresh Dashboard
+    </button>
+
+</div>
+
+        <section class="cards">
+
+            <div class="card">
+                <h3>Total Packets</h3>
+                <p id="totalPackets">0</p>
+            </div>
+
+            <div class="card">
+                <h3>Normal Packets</h3>
+                <p id="normalPackets">0</p>
+            </div>
+
+            <div class="card">
+                <h3>Suspicious Packets</h3>
+                <p id="suspiciousPackets">0</p>
+            </div>
+
+            <div class="card">
+                <h3>Network Health</h3>
+                <p id="healthScore">0%</p>
+            </div>
+
+        </section>
+
+        <section class="charts">
+
+    <div class="chart-box">
+        <h2>Network Traffic</h2>
+        <canvas id="trafficChart"></canvas>
+    </div>
+
+    <div class="chart-box">
+        <h2>Security Status</h2>
+        <canvas id="securityChart"></canvas>
+    </div>
+
+    <div class="chart-box">
+        <h2>Protocol Distribution</h2>
+        <canvas id="protocolChart"></canvas>
+    </div>
+
+</section>
+
+        <section class="alerts">
+
+            <h2>Security Alerts</h2>
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Source IP</th>
+                        <th>Destination IP</th>
+                        <th>Protocol</th>
+                        <th>Alert</th>
+                    </tr>
+                </thead>
+
+                <tbody id="alertTable">
+                </tbody>
+
+            </table>
+
+        </section>
+
+    </main>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
