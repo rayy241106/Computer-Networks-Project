@@ -268,7 +268,7 @@ alerts.forEach(alert => {
 
 // This is a temporary URL.
 // Person 3 will give us the real URL later.
-const API_BASE_URL = "http://127.0.0.1:5000";
+const API_BASE_URL = "http://127.0.0.1:5001";
 
 
 // ==========================================
@@ -280,27 +280,58 @@ async function loadStats() {
     try {
 
         const response = await fetch(
-            `${API_BASE_URL}/api/stats`
+            `${API_BASE_URL}/api/traffic`
         );
 
         if (!response.ok) {
-            throw new Error("Failed to load statistics");
+            throw new Error("Failed to load traffic statistics");
         }
 
-        const data = await response.json();
+        const result = await response.json();
 
-        console.log("Statistics received:", data);
+        console.log("Traffic data received:", result);
+
+        // Backend returns an array
+        const data = Array.isArray(result)
+            ? result[result.length - 1]
+            : result;
+
+        if (!data) {
+            return;
+        }
+
+        const totalPackets =
+            (data.data_packets || 0) +
+            (data.control_packets || 0);
+
+        const normalPackets =
+            Math.max(
+                0,
+                (data.data_packets || 0) -
+                (data.data_packets_errored || 0)
+            );
+
+        const suspiciousPackets =
+            data.data_packets_errored || 0;
+
+        document.getElementById("totalPackets").textContent =
+            totalPackets.toLocaleString();
+
+        document.getElementById("normalPackets").textContent =
+            normalPackets.toLocaleString();
+
+        document.getElementById("suspiciousPackets").textContent =
+            suspiciousPackets.toLocaleString();
 
     } catch (error) {
 
         console.log(
-            "Backend not connected yet:",
+            "Backend not connected:",
             error.message
         );
 
     }
 }
-
 
 // ==========================================
 // LOAD SECURITY ALERTS
@@ -315,23 +346,44 @@ async function loadAlerts() {
         );
 
         if (!response.ok) {
-            throw new Error("Failed to load alerts");
+            throw new Error("Failed to load security alerts");
         }
 
         const alerts = await response.json();
 
         console.log("Alerts received:", alerts);
 
+        const alertTable =
+            document.getElementById("alertTable");
+
+        // Clear existing rows
+        alertTable.innerHTML = "";
+
+        alerts.forEach(alert => {
+
+            const row = document.createElement("tr");
+
+            row.innerHTML = `
+                <td>${alert.timestamp || "-"}</td>
+                <td>${alert.source_ip || "-"}</td>
+                <td>${alert.destination_ip || "-"}</td>
+                <td>Security</td>
+                <td>${alert.alert_type || "Alert"} (${alert.severity || "UNKNOWN"})</td>
+            `;
+
+            alertTable.appendChild(row);
+
+        });
+
     } catch (error) {
 
         console.log(
-            "Backend not connected yet:",
+            "Alerts unavailable:",
             error.message
         );
 
     }
 }
-
 
 // ==========================================
 // START API FUNCTIONS
@@ -339,6 +391,36 @@ async function loadAlerts() {
 
 loadStats();
 loadAlerts();
+async function loadHealthScore() {
+
+    try {
+
+        const response = await fetch(
+            `${API_BASE_URL}/api/health-score`
+        );
+
+        if (!response.ok) {
+            throw new Error("Failed to load health score");
+        }
+
+        const data = await response.json();
+
+        console.log("Health score received:", data);
+
+        document.getElementById("healthScore").textContent =
+            `${data.score}%`;
+
+    } catch (error) {
+
+        console.log(
+            "Health score unavailable:",
+            error.message
+        );
+
+    }
+}
+
+loadHealthScore();
 // ==========================================
 // DASHBOARD STATUS
 // ==========================================
@@ -376,7 +458,7 @@ async function checkBackendStatus() {
 
         const response =
             await fetch(
-                `${API_BASE_URL}/api/stats`
+                `${API_BASE_URL}/api/traffic`
             );
 
         if (!response.ok) {
