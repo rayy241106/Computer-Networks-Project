@@ -27,108 +27,119 @@ document.getElementById("healthScore").textContent =
     networkData.health_score + "%";
 
 
+
 // ==========================================
-// NETWORK TRAFFIC CHART
+// NETWORK TRAFFIC CHART - BACKEND DATA
 // ==========================================
 
-const trafficCanvas =
-    document.getElementById("trafficChart");
+const trafficCanvas = document.getElementById("trafficChart");
 
 const trafficChart = new Chart(trafficCanvas, {
-
-    type: "line",
+    type: "bar",
 
     data: {
-
-        labels: [
-            "10:00",
-            "10:05",
-            "10:10",
-            "10:15",
-            "10:20",
-            "10:25",
-            "10:30",
-            "10:35"
-        ],
+        labels: ["Normal", "Mixed", "Heavy"],
 
         datasets: [
-
             {
-                label: "Incoming Packets",
-
-                data: [
-                    150,
-                    220,
-                    180,
-                    300,
-                    250,
-                    350,
-                    280,
-                    400
-                ],
-
-                tension: 0.3
+                label: "Data Packets",
+                data: [0, 0, 0]
             },
-
             {
-                label: "Outgoing Packets",
-
-                data: [
-                    100,
-                    180,
-                    160,
-                    240,
-                    200,
-                    270,
-                    230,
-                    320
-                ],
-
-                tension: 0.3
+                label: "Control Packets",
+                data: [0, 0, 0]
+            },
+            {
+                label: "Errored Packets",
+                data: [0, 0, 0]
             }
-
         ]
     },
 
     options: {
-
         responsive: true,
 
         plugins: {
-
             legend: {
                 display: true
+            },
+            title: {
+                display: true,
+                text: "Traffic Comparison by Scenario"
             }
-
         },
 
         scales: {
-
             y: {
-
                 beginAtZero: true,
-
                 title: {
                     display: true,
                     text: "Number of Packets"
                 }
-
             },
 
             x: {
-
                 title: {
                     display: true,
-                    text: "Time"
+                    text: "Traffic Scenario"
                 }
-
             }
+        }
+    }
+});
 
+
+// ==========================================
+// LOAD TRAFFIC CHART FROM BACKEND
+// ==========================================
+
+async function loadTrafficChart() {
+    try {
+        const response = await fetch(
+            "http://127.0.0.1:5000/api/traffic"
+        );
+
+        if (!response.ok) {
+            throw new Error("Failed to load traffic chart data");
         }
 
-    }
+        const records = await response.json();
 
-});
+        const scenarios = ["normal", "mixed", "heavy"];
+
+        const trafficRecords = scenarios.map(scenario =>
+            records.find(record =>
+                record.scenario === scenario
+            )
+        );
+
+        if (trafficRecords.some(record => !record)) {
+            throw new Error("One or more traffic scenarios are missing");
+        }
+
+        trafficChart.data.datasets[0].data =
+            trafficRecords.map(record => record.data_packets || 0);
+
+        trafficChart.data.datasets[1].data =
+            trafficRecords.map(record => record.control_packets || 0);
+
+        trafficChart.data.datasets[2].data =
+            trafficRecords.map(record => record.data_packets_errored || 0);
+
+        trafficChart.update();
+
+        console.log("Traffic chart updated from backend");
+
+    } catch (error) {
+        console.error("Traffic chart error:", error.message);
+    }
+}
+
+loadTrafficChart();
+
+
+
+
 
 
 // -----------------------------
@@ -268,7 +279,7 @@ alerts.forEach(alert => {
 
 // This is a temporary URL.
 // Person 3 will give us the real URL later.
-const API_BASE_URL = "http://127.0.0.1:5001";
+const API_BASE_URL = "http://127.0.0.1:5000";
 
 
 // ==========================================
@@ -293,7 +304,7 @@ async function loadStats() {
 
         // Backend returns an array
         const data = Array.isArray(result)
-            ? result[result.length - 1]
+            ? result.find(item => item.scenario === "normal") || result[0]
             : result;
 
         if (!data) {
