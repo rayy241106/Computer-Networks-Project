@@ -1,0 +1,49 @@
+{
+  "window_count": 2,
+  "total_records": 86,
+  "windows": [
+    {
+      "window_index": 0,
+      "window_start_epoch": 946665000.0,
+      "window_seconds": 10,
+      "summary": {
+        "packet_count": 46,
+        "protocol_counts": {
+          "TCP": 26,
+          "CBR": 20
+        },
+        "packets_per_source": {
+          "192.168.10.10": 24,
+          "192.168.10.11": 22
+        },
+        "packets_per_destination": {
+          "192.168.10.11": 24,
+          "192.168.10.10": 22
+        }
+      },
+      "alerts": []
+    },
+    {
+      "window_index": 1,
+      "window_start_epoch": 946665010.0,
+      "window_seconds": 10,
+      "summary": {
+        "packet_count": 40,
+        "protocol_counts": {
+          "CBR": 20,
+          "TCP": 20
+        },
+        "packets_per_source": {
+          "192.168.10.10": 20,
+          "192.168.10.11": 20
+        },
+        "packets_per_destination": {
+          "192.168.10.11": 20,
+          "192.168.10.10": 20
+        }
+      },
+      "alerts": []
+    }
+  ],
+  "alerts": []
+}
