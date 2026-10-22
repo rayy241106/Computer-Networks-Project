@@ -1,171 +1,246 @@
-from flask import Flask, jsonify, request
-from flask_cors import CORS
-from database import get_db_connection, init_db
+import sqlite3
+from pathlib import Path
+
+from flask import Flask, jsonify
 
 app = Flask(__name__)
-CORS(app)
 
-# Create database/tables if they don't already exist
-init_db()
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "network_security.db"
 
 
-@app.route("/")
+def get_connection():
+    """Connect to the existing project database."""
+    if not DB_PATH.is_file():
+        raise FileNotFoundError(
+            f"Database not found: {DB_PATH}"
+        )
+
+    conn = sqlite3.connect(str(DB_PATH))
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def fetch_all(query, parameters=()):
+    """Execute a SELECT query and return dictionaries."""
+    conn = get_connection()
+
+    try:
+        cursor = conn.execute(query, parameters)
+        return [dict(row) for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def fetch_one(query, parameters=()):
+    """Execute a SELECT query and return one dictionary."""
+    conn = get_connection()
+
+    try:
+        cursor = conn.execute(query, parameters)
+        row = cursor.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+@app.route("/", methods=["GET"])
 def home():
     return jsonify({
-        "message": "Computer Networks Project Backend is running"
+        "project": "Computer Networks Security Monitoring",
+        "status": "running",
+        "endpoints": [
+            "/api/alerts",
+            "/api/stats",
+            "/api/security",
+            "/api/health-score",
+            "/api/traffic",
+        ],
     })
-
-
-@app.route("/health")
-def health():
-    return jsonify({
-        "status": "healthy"
-    })
-
-
-@app.route("/api/traffic", methods=["GET"])
-def get_traffic():
-    conn = get_db_connection()
-    rows = conn.execute(
-        "SELECT * FROM traffic_metrics ORDER BY id DESC"
-    ).fetchall()
-    conn.close()
-
-    return jsonify([dict(row) for row in rows])
-
-
-
-
-@app.route("/api/health-score", methods=["GET"])
-def get_health_score():
-    conn = get_db_connection()
-    row = conn.execute(
-        "SELECT * FROM health_scores ORDER BY id DESC LIMIT 1"
-    ).fetchone()
-    conn.close()
-
-    if row is None:
-        return jsonify({
-            "message": "No health score available yet"
-        }), 404
-
-    return jsonify(dict(row))
-
-
-@app.route("/api/traffic", methods=["POST"])
-def add_traffic():
-    data = request.get_json()
-
-    conn = get_db_connection()
-
-    conn.execute("""
-        INSERT INTO traffic_metrics (
-            timestamp,
-            data_packets,
-            control_packets,
-            data_packets_errored,
-            data_packets_collided,
-            bytes_transmitted,
-            bytes_received
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (
-        data["timestamp"],
-        data.get("data_packets", 0),
-        data.get("control_packets", 0),
-        data.get("data_packets_errored", 0),
-        data.get("data_packets_collided", 0),
-        data.get("bytes_transmitted", 0),
-        data.get("bytes_received", 0)
-    ))
-
-    conn.commit()
-    conn.close()
-
-    return jsonify({
-        "message": "Traffic data added successfully"
-    }), 201
-
-@app.route("/api/alerts", methods=["POST"])
-def add_alert():
-    data = request.get_json()
-
-    conn = get_db_connection()
-
-    conn.execute("""
-        INSERT INTO security_alerts (
-            timestamp,
-            alert_type,
-            severity,
-            description,
-            source_ip,
-            destination_ip
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-    """, (
-        data["timestamp"],
-        data["alert_type"],
-        data["severity"],
-        data.get("description"),
-        data.get("source_ip"),
-        data.get("destination_ip")
-    ))
-
-    conn.commit()
-    conn.close()
-
-    return jsonify({
-        "message": "Alert added successfully"
-    }), 201
 
 
 @app.route("/api/alerts", methods=["GET"])
 def get_alerts():
-    conn = get_db_connection()
+    """Return recent security alerts."""
+    try:
+        alerts = fetch_all("""
+            SELECT
+                id,
+                timestamp,
+                alert_type,
+                severity,
+                description,
+                source_ip,
+                destination_ip
+            FROM security_alerts
+            ORDER BY id DESC
+        """)
 
-    rows = conn.execute("""
-        SELECT
-            id,
-            timestamp,
-            alert_type,
-            severity,
-            description,
-            source_ip,
-            destination_ip
-        FROM security_alerts
-        ORDER BY id DESC
-    """).fetchall()
+        return jsonify(alerts)
 
-    conn.close()
+    except Exception as exc:
+        app.logger.exception("Could not retrieve alerts")
+        return jsonify({
+            "error": "Could not retrieve security alerts",
+            "details": str(exc),
+        }), 500
 
-    return jsonify([dict(row) for row in rows])
 
-@app.route("/api/health-score", methods=["POST"])
-def add_health_score():
-    data = request.get_json()
+@app.route("/api/stats", methods=["GET"])
+def get_stats():
+    """Return alert totals and the latest traffic metrics."""
+    try:
+        alert_stats = fetch_one("""
+            SELECT
+                COUNT(*) AS total_alerts,
+                SUM(CASE
+                    WHEN UPPER(severity) = 'CRITICAL'
+                    THEN 1 ELSE 0
+                END) AS critical_alerts,
+                SUM(CASE
+                    WHEN UPPER(severity) = 'HIGH'
+                    THEN 1 ELSE 0
+                END) AS high_alerts,
+                SUM(CASE
+                    WHEN UPPER(severity) = 'MEDIUM'
+                    THEN 1 ELSE 0
+                END) AS medium_alerts,
+                SUM(CASE
+                    WHEN UPPER(severity) = 'LOW'
+                    THEN 1 ELSE 0
+                END) AS low_alerts
+            FROM security_alerts
+        """)
 
-    conn = get_db_connection()
+        latest_traffic = fetch_one("""
+            SELECT *
+            FROM traffic_metrics
+            ORDER BY id DESC
+            LIMIT 1
+        """)
 
-    conn.execute("""
-        INSERT INTO health_scores (
-            timestamp,
-            score,
-            status
-        )
-        VALUES (?, ?, ?)
-    """, (
-        data["timestamp"],
-        data["score"],
-        data["status"]
-    ))
+        traffic_count = fetch_one("""
+            SELECT COUNT(*) AS total
+            FROM traffic_metrics
+        """)
 
-    conn.commit()
-    conn.close()
+        return jsonify({
+            "total_alerts": alert_stats["total_alerts"] or 0,
+            "critical_alerts": alert_stats["critical_alerts"] or 0,
+            "high_alerts": alert_stats["high_alerts"] or 0,
+            "medium_alerts": alert_stats["medium_alerts"] or 0,
+            "low_alerts": alert_stats["low_alerts"] or 0,
+            "latest_traffic": latest_traffic,
+            "traffic_records": traffic_count["total"] or 0,
+        })
 
+    except Exception as exc:
+        app.logger.exception("Could not retrieve statistics")
+        return jsonify({
+            "error": "Could not retrieve statistics",
+            "details": str(exc),
+        }), 500
+
+
+@app.route("/api/security", methods=["GET"])
+def get_security():
+    """Return database and monitoring status."""
+    try:
+        alert_count = fetch_one("""
+            SELECT COUNT(*) AS total
+            FROM security_alerts
+        """)
+
+        scenarios = fetch_all("""
+            SELECT DISTINCT scenario
+            FROM traffic_metrics
+            WHERE scenario IS NOT NULL
+            ORDER BY scenario
+        """)
+
+        return jsonify({
+            "status": "active",
+            "database": "connected",
+            "alert_count": alert_count["total"] or 0,
+            "traffic_scenarios": [
+                row["scenario"] for row in scenarios
+            ],
+        })
+
+    except Exception as exc:
+        app.logger.exception("Security status check failed")
+        return jsonify({
+            "status": "error",
+            "database": "disconnected",
+            "details": str(exc),
+        }), 500
+
+
+@app.route("/api/health-score", methods=["GET"])
+def get_health_score():
+    """Return recorded network health scores."""
+    try:
+        scores = fetch_all("""
+            SELECT *
+            FROM health_scores
+            ORDER BY id DESC
+        """)
+
+        return jsonify(scores)
+
+    except Exception as exc:
+        app.logger.exception("Could not retrieve health scores")
+        return jsonify({
+            "error": "Could not retrieve health scores",
+            "details": str(exc),
+        }), 500
+
+
+@app.route("/api/traffic", methods=["GET"])
+def get_traffic():
+    """Return imported normal, mixed, and heavy traffic scenarios."""
+    try:
+        traffic = fetch_all("""
+            SELECT *
+            FROM traffic_metrics
+            ORDER BY id DESC
+        """)
+
+        return jsonify(traffic)
+
+    except Exception as exc:
+        app.logger.exception("Could not retrieve traffic metrics")
+        return jsonify({
+            "error": "Could not retrieve traffic metrics",
+            "details": str(exc),
+        }), 500
+
+
+@app.errorhandler(404)
+def not_found(_error):
     return jsonify({
-        "message": "Health score added successfully"
-    }), 201
+        "error": "Endpoint not found",
+        "available_endpoints": [
+            "/",
+            "/api/alerts",
+            "/api/stats",
+            "/api/security",
+            "/api/health-score",
+            "/api/traffic",
+        ],
+    }), 404
+
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    print("=" * 55)
+    print("COMPUTER NETWORKS SECURITY MONITORING API")
+    print("=" * 55)
+    print(f"Database: {DB_PATH}")
+    print("Server: http://127.0.0.1:5000")
+    print("=" * 55)
 
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        debug=False,
+    )

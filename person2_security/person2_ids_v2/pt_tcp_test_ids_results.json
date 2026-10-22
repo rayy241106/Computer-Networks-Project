@@ -7,18 +7,18 @@
       "window_start_epoch": 946665000.0,
       "window_seconds": 10,
       "summary": {
-        "packet_count": 46,
+        "packet_count": 42,
         "protocol_counts": {
-          "TCP": 26,
-          "CBR": 20
+          "TCP": 24,
+          "CBR": 18
         },
         "packets_per_source": {
-          "192.168.10.10": 24,
-          "192.168.10.11": 22
+          "192.168.10.10": 22,
+          "192.168.10.11": 20
         },
         "packets_per_destination": {
-          "192.168.10.11": 24,
-          "192.168.10.10": 22
+          "192.168.10.11": 22,
+          "192.168.10.10": 20
         }
       },
       "alerts": []
@@ -28,18 +28,18 @@
       "window_start_epoch": 946665010.0,
       "window_seconds": 10,
       "summary": {
-        "packet_count": 40,
+        "packet_count": 44,
         "protocol_counts": {
-          "CBR": 20,
-          "TCP": 20
+          "CBR": 22,
+          "TCP": 22
         },
         "packets_per_source": {
-          "192.168.10.10": 20,
-          "192.168.10.11": 20
+          "192.168.10.10": 22,
+          "192.168.10.11": 22
         },
         "packets_per_destination": {
-          "192.168.10.11": 20,
-          "192.168.10.10": 20
+          "192.168.10.11": 22,
+          "192.168.10.10": 22
         }
       },
       "alerts": []
