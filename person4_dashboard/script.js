@@ -286,44 +286,40 @@ const API_BASE_URL = "http://127.0.0.1:5000";
 // LOAD NETWORK STATISTICS
 // ==========================================
 
+
 async function loadStats() {
-
     try {
-
-        const response = await fetch(
-            `${API_BASE_URL}/api/traffic`
-        );
+        const response = await fetch(`${API_BASE_URL}/api/traffic`);
 
         if (!response.ok) {
-            throw new Error("Failed to load traffic statistics");
+            throw new Error(`Traffic API returned HTTP ${response.status}`);
         }
 
         const result = await response.json();
-
         console.log("Traffic data received:", result);
 
-        // Backend returns an array
-        const data = Array.isArray(result)
-            ? result.find(item => item.scenario === "normal") || result[0]
-            : result;
+        const records = Array.isArray(result) ? result : [result];
 
-        if (!data) {
+        if (records.length === 0) {
+            console.warn("No traffic statistics returned by backend.");
             return;
         }
 
-        const totalPackets =
-            (data.data_packets || 0) +
-            (data.control_packets || 0);
+        // Prefer the normal scenario when the API supplies scenario records.
+        const data =
+            records.find(item =>
+                String(item.scenario || "").toLowerCase() === "normal"
+            ) || records[0];
 
-        const normalPackets =
-            Math.max(
-                0,
-                (data.data_packets || 0) -
-                (data.data_packets_errored || 0)
-            );
+        const dataPackets = Number(data.data_packets) || 0;
+        const controlPackets = Number(data.control_packets) || 0;
+        const erroredPackets = Number(data.data_packets_errored) || 0;
 
-        const suspiciousPackets =
-            data.data_packets_errored || 0;
+        const totalPackets = dataPackets + controlPackets;
+        const normalPackets = Math.max(0, dataPackets - erroredPackets);
+
+        // Traffic errors are not automatically IDS-detected attacks.
+        const suspiciousPackets = erroredPackets;
 
         document.getElementById("totalPackets").textContent =
             totalPackets.toLocaleString();
@@ -334,15 +330,77 @@ async function loadStats() {
         document.getElementById("suspiciousPackets").textContent =
             suspiciousPackets.toLocaleString();
 
+        console.log("Dashboard traffic statistics updated.");
     } catch (error) {
-
-        console.log(
-            "Backend not connected:",
-            error.message
-        );
-
+        console.error("Unable to load traffic statistics:", error.message);
     }
 }
+
+async function loadAlerts() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/alerts`);
+
+        if (!response.ok) {
+            throw new Error(`Alerts API returned HTTP ${response.status}`);
+        }
+
+        const alerts = await response.json();
+        console.log("Alerts received:", alerts);
+
+        const alertTable = document.getElementById("alertTable");
+
+        if (!alertTable) {
+            console.error("Could not find the alert table body (#alertTable).");
+            return;
+        }
+
+        alertTable.replaceChildren();
+
+        if (!Array.isArray(alerts) || alerts.length === 0) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 5;
+            cell.textContent = "No security alerts returned by the backend.";
+            row.appendChild(cell);
+            alertTable.appendChild(row);
+            return;
+        }
+
+        for (const alert of alerts) {
+            const row = document.createElement("tr");
+
+            const isDemo = String(alert.alert_type || "")
+                .toUpperCase()
+                .includes("ICMP_NETWORK_SWEEP");
+
+            const values = [
+                alert.timestamp || "-",
+                alert.source_ip || "-",
+                alert.destination_ip || "-",
+                alert.severity || "UNKNOWN",
+                `${alert.alert_type || "Security alert"} — ${
+                    alert.description || "No description provided"
+                }${isDemo ? " [DEMO — SYNTHETIC DATA]" : ""}`
+            ];
+
+            for (const value of values) {
+                const cell = document.createElement("td");
+                cell.textContent = String(value);
+                row.appendChild(cell);
+            }
+
+            if (isDemo) {
+                row.title = "Synthetic demo alert; not evidence of a real detected attack.";
+                row.classList.add("demo-alert");
+            }
+
+            alertTable.appendChild(row);
+        }
+    } catch (error) {
+        console.error("Unable to load security alerts:", error.message);
+    }
+}
+
 
 // ==========================================
 // LOAD SECURITY ALERTS
