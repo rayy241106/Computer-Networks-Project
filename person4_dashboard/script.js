@@ -1,387 +1,309 @@
-// -----------------------------
-// TEST DATA
-// -----------------------------
 
-const networkData = {
-    total_packets: 1250,
-    normal_packets: 1120,
-    suspicious_packets: 130,
-    health_score: 87
-};
+"use strict";
 
+// =====================================================
+// NETWORK SECURITY DASHBOARD - LIVE BACKEND INTEGRATION
+// =====================================================
 
-// -----------------------------
-// UPDATE DASHBOARD
-// -----------------------------
+const API_BASE_URL = "http://127.0.0.1:5000";
 
-document.getElementById("totalPackets").textContent =
-    networkData.total_packets;
+const $ = (id) => document.getElementById(id);
 
-document.getElementById("normalPackets").textContent =
-    networkData.normal_packets;
+function formatNumber(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toLocaleString() : "--";
+}
 
-document.getElementById("suspiciousPackets").textContent =
-    networkData.suspicious_packets;
+async function fetchJSON(endpoint) {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`);
 
-document.getElementById("healthScore").textContent =
-    networkData.health_score + "%";
-
-
-
-// ==========================================
-// NETWORK TRAFFIC CHART - BACKEND DATA
-// ==========================================
-
-const trafficCanvas = document.getElementById("trafficChart");
-
-const trafficChart = new Chart(trafficCanvas, {
-    type: "bar",
-
-    data: {
-        labels: ["Normal", "Mixed", "Heavy"],
-
-        datasets: [
-            {
-                label: "Data Packets",
-                data: [0, 0, 0]
-            },
-            {
-                label: "Control Packets",
-                data: [0, 0, 0]
-            },
-            {
-                label: "Errored Packets",
-                data: [0, 0, 0]
-            }
-        ]
-    },
-
-    options: {
-        responsive: true,
-
-        plugins: {
-            legend: {
-                display: true
-            },
-            title: {
-                display: true,
-                text: "Traffic Comparison by Scenario"
-            }
-        },
-
-        scales: {
-            y: {
-                beginAtZero: true,
-                title: {
-                    display: true,
-                    text: "Number of Packets"
-                }
-            },
-
-            x: {
-                title: {
-                    display: true,
-                    text: "Traffic Scenario"
-                }
-            }
-        }
+    if (!response.ok) {
+        throw new Error(`${endpoint} returned HTTP ${response.status}`);
     }
-});
 
+    return response.json();
+}
 
-// ==========================================
-// LOAD TRAFFIC CHART FROM BACKEND
-// ==========================================
+function showTableMessage(message) {
+    const table = $("alertTable");
+    if (!table) return;
 
-async function loadTrafficChart() {
-    try {
-        const response = await fetch(
-            "http://127.0.0.1:5000/api/traffic"
-        );
+    table.replaceChildren();
 
-        if (!response.ok) {
-            throw new Error("Failed to load traffic chart data");
-        }
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
 
-        const records = await response.json();
+    cell.colSpan = 5;
+    cell.textContent = message;
 
-        const scenarios = ["normal", "mixed", "heavy"];
+    row.appendChild(cell);
+    table.appendChild(row);
+}
 
-        const trafficRecords = scenarios.map(scenario =>
-            records.find(record =>
-                record.scenario === scenario
-            )
-        );
+// =====================================================
+// CHARTS
+// All chart data starts empty and is populated by APIs.
+// =====================================================
 
-        if (trafficRecords.some(record => !record)) {
-            throw new Error("One or more traffic scenarios are missing");
-        }
+let trafficChart = null;
+let securityChart = null;
+let protocolChart = null;
 
-        trafficChart.data.datasets[0].data =
-            trafficRecords.map(record => record.data_packets || 0);
+function initialiseCharts() {
+    if (typeof Chart === "undefined") {
+        console.error("Chart.js could not be loaded.");
+        return;
+    }
 
-        trafficChart.data.datasets[1].data =
-            trafficRecords.map(record => record.control_packets || 0);
+    const trafficCanvas = $("trafficChart");
 
-        trafficChart.data.datasets[2].data =
-            trafficRecords.map(record => record.data_packets_errored || 0);
+    if (trafficCanvas) {
+        trafficChart = new Chart(trafficCanvas, {
+            type: "bar",
+            data: {
+                labels: [],
+                datasets: [
+                    { label: "Data Packets", data: [] },
+                    { label: "Control Packets", data: [] },
+                    { label: "Errored Packets", data: [] }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { display: true },
+                    title: {
+                        display: true,
+                        text: "Traffic Comparison by Scenario"
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: "Number of Packets"
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: "Traffic Scenario"
+                        }
+                    }
+                }
+            }
+        });
+    }
 
-        trafficChart.update();
+    const securityCanvas = $("securityChart");
 
-        console.log("Traffic chart updated from backend");
+    if (securityCanvas) {
+        securityChart = new Chart(securityCanvas, {
+            type: "doughnut",
+            data: {
+                labels: ["Critical", "High", "Medium", "Low"],
+                datasets: [{
+                    label: "Security Alerts",
+                    data: [0, 0, 0, 0]
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    title: {
+                        display: true,
+                        text: "Security Alert Severity"
+                    },
+                    legend: { display: true }
+                }
+            }
+        });
+    }
 
-    } catch (error) {
-        console.error("Traffic chart error:", error.message);
+    const protocolCanvas = $("protocolChart");
+
+    if (protocolCanvas) {
+        protocolChart = new Chart(protocolCanvas, {
+            type: "doughnut",
+            data: {
+                labels: ["Protocol data unavailable"],
+                datasets: [{
+                    label: "Protocol Distribution",
+                    data: [1]
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    title: {
+                        display: true,
+                        text: "Protocol Distribution (API data unavailable)"
+                    },
+                    legend: { display: true }
+                }
+            }
+        });
     }
 }
 
-loadTrafficChart();
-
-
-
-
-
-
-// -----------------------------
-// SECURITY CHART
-// -----------------------------
-
-const securityCanvas =
-    document.getElementById("securityChart");
-
-new Chart(securityCanvas, {
-
-    type: "doughnut",
-
-    data: {
-
-        labels: [
-            "Normal",
-            "Suspicious"
-        ],
-
-        datasets: [
-            {
-                data: [
-                    networkData.normal_packets,
-                    networkData.suspicious_packets
-                ]
-            }
-        ]
-    },
-
-    options: {
-        responsive: true
-    }
-});
-// ==========================================
-// PROTOCOL DISTRIBUTION CHART
-// ==========================================
-
-const protocolCanvas =
-    document.getElementById("protocolChart");
-
-new Chart(protocolCanvas, {
-
-    type: "doughnut",
-
-    data: {
-
-        labels: [
-            "TCP",
-            "UDP",
-            "ICMP",
-            "DNS",
-            "Other"
-        ],
-
-        datasets: [
-
-            {
-                data: [
-                    600,
-                    300,
-                    150,
-                    100,
-                    100
-                ]
-            }
-
-        ]
-
-    },
-
-    options: {
-
-        responsive: true,
-
-        plugins: {
-
-            legend: {
-                display: true
-            }
-
-        }
-
-    }
-
-});
-
-
-// -----------------------------
-// TEST SECURITY ALERTS
-// -----------------------------
-
-const alerts = [
-
-    {
-        time: "10:12",
-        source: "192.168.1.10",
-        destination: "192.168.1.20",
-        protocol: "TCP",
-        alert: "Port Scan"
-    },
-
-    {
-        time: "10:18",
-        source: "192.168.1.15",
-        destination: "192.168.1.30",
-        protocol: "UDP",
-        alert: "Suspicious Traffic"
-    }
-
-];
-
-
-const alertTable =
-    document.getElementById("alertTable");
-
-
-alerts.forEach(alert => {
-
-    const row = document.createElement("tr");
-
-    row.innerHTML = `
-        <td>${alert.time}</td>
-        <td>${alert.source}</td>
-        <td>${alert.destination}</td>
-        <td>${alert.protocol}</td>
-        <td>${alert.alert}</td>
-    `;
-
-    alertTable.appendChild(row);
-
-});
-
-// ==========================================
-// BACKEND API CONNECTION
-// ==========================================
-
-// This is a temporary URL.
-// Person 3 will give us the real URL later.
-const API_BASE_URL = "http://127.0.0.1:5000";
-
-
-// ==========================================
-// LOAD NETWORK STATISTICS
-// ==========================================
-
+// =====================================================
+// LOAD DASHBOARD STATISTICS
+// GET /api/stats
+// =====================================================
 
 async function loadStats() {
     try {
-        const response = await fetch(`${API_BASE_URL}/api/traffic`);
+        const stats = await fetchJSON("/api/stats");
 
-        if (!response.ok) {
-            throw new Error(`Traffic API returned HTTP ${response.status}`);
-        }
+        console.log("Dashboard statistics received:", stats);
 
-        const result = await response.json();
-        console.log("Traffic data received:", result);
+        const traffic = stats.latest_traffic || {};
 
-        const records = Array.isArray(result) ? result : [result];
-
-        if (records.length === 0) {
-            console.warn("No traffic statistics returned by backend.");
-            return;
-        }
-
-        // Prefer the normal scenario when the API supplies scenario records.
-        const data =
-            records.find(item =>
-                String(item.scenario || "").toLowerCase() === "normal"
-            ) || records[0];
-
-        const dataPackets = Number(data.data_packets) || 0;
-        const controlPackets = Number(data.control_packets) || 0;
-        const erroredPackets = Number(data.data_packets_errored) || 0;
+        const dataPackets = Number(traffic.data_packets) || 0;
+        const controlPackets = Number(traffic.control_packets) || 0;
+        const erroredPackets = Number(traffic.data_packets_errored) || 0;
 
         const totalPackets = dataPackets + controlPackets;
-        const normalPackets = Math.max(0, dataPackets - erroredPackets);
 
-        // Traffic errors are not automatically IDS-detected attacks.
-        const suspiciousPackets = erroredPackets;
+        // This is a derived count, not an IDS classification.
+        const nonErroredDataPackets = Math.max(
+            0,
+            dataPackets - erroredPackets
+        );
 
-        document.getElementById("totalPackets").textContent =
-            totalPackets.toLocaleString();
+        if ($("totalPackets")) {
+            $("totalPackets").textContent = formatNumber(totalPackets);
+        }
 
-        document.getElementById("normalPackets").textContent =
-            normalPackets.toLocaleString();
+        if ($("normalPackets")) {
+            $("normalPackets").textContent =
+                formatNumber(nonErroredDataPackets);
+        }
 
-        document.getElementById("suspiciousPackets").textContent =
-            suspiciousPackets.toLocaleString();
+        // This card should be labelled "Security Alerts" in index.html.
+        if ($("suspiciousPackets")) {
+            $("suspiciousPackets").textContent =
+                formatNumber(stats.total_alerts);
+        }
 
-        console.log("Dashboard traffic statistics updated.");
+        console.log("Dashboard statistics updated from /api/stats.");
     } catch (error) {
-        console.error("Unable to load traffic statistics:", error.message);
+        console.error("Unable to load dashboard statistics:", error.message);
     }
 }
 
-async function loadAlerts() {
-    try {
-        const response = await fetch(`${API_BASE_URL}/api/alerts`);
+// =====================================================
+// LOAD TRAFFIC CHART
+// GET /api/traffic
+// =====================================================
 
-        if (!response.ok) {
-            throw new Error(`Alerts API returned HTTP ${response.status}`);
+async function loadTrafficChart() {
+    try {
+        const records = await fetchJSON("/api/traffic");
+
+        if (!Array.isArray(records)) {
+            throw new Error("Traffic API did not return an array.");
         }
 
-        const alerts = await response.json();
-        console.log("Alerts received:", alerts);
+        console.log("Traffic records received:", records);
 
-        const alertTable = document.getElementById("alertTable");
+        if (!trafficChart) return;
 
-        if (!alertTable) {
-            console.error("Could not find the alert table body (#alertTable).");
+        const scenarios = ["normal", "mixed", "heavy"];
+
+        // Include only scenarios actually returned by the backend.
+        const availableRecords = scenarios
+            .map(scenario => records.find(record =>
+                String(record.scenario || "").toLowerCase() === scenario
+            ))
+            .filter(Boolean);
+
+        trafficChart.data.labels = availableRecords.map(record =>
+            String(record.scenario).toUpperCase()
+        );
+
+        trafficChart.data.datasets[0].data = availableRecords.map(record =>
+            Number(record.data_packets) || 0
+        );
+
+        trafficChart.data.datasets[1].data = availableRecords.map(record =>
+            Number(record.control_packets) || 0
+        );
+
+        trafficChart.data.datasets[2].data = availableRecords.map(record =>
+            Number(record.data_packets_errored) || 0
+        );
+
+        trafficChart.update();
+
+        console.log("Traffic chart updated from /api/traffic.");
+    } catch (error) {
+        console.error("Unable to load traffic chart:", error.message);
+    }
+}
+
+// =====================================================
+// LOAD SECURITY ALERTS
+// GET /api/alerts
+// =====================================================
+
+async function loadAlerts() {
+    try {
+        const alerts = await fetchJSON("/api/alerts");
+
+        console.log("Security alerts received:", alerts);
+
+        const table = $("alertTable");
+
+        if (!table) {
+            console.error("Alert table body #alertTable was not found.");
             return;
         }
 
-        alertTable.replaceChildren();
+        table.replaceChildren();
 
         if (!Array.isArray(alerts) || alerts.length === 0) {
-            const row = document.createElement("tr");
-            const cell = document.createElement("td");
-            cell.colSpan = 5;
-            cell.textContent = "No security alerts returned by the backend.";
-            row.appendChild(cell);
-            alertTable.appendChild(row);
+            showTableMessage("No security alerts returned by the backend.");
+            updateSecurityChart([]);
             return;
         }
 
         for (const alert of alerts) {
             const row = document.createElement("tr");
 
-            const isDemo = String(alert.alert_type || "")
-                .toUpperCase()
-                .includes("ICMP_NETWORK_SWEEP");
+            const alertType = String(alert.alert_type || "Security alert");
+            const description = String(
+                alert.description || "No description provided"
+            );
 
-            const values = [
-                alert.timestamp || "-",
-                alert.source_ip || "-",
-                alert.destination_ip || "-",
-                alert.severity || "UNKNOWN",
-                `${alert.alert_type || "Security alert"} — ${
-                    alert.description || "No description provided"
-                }${isDemo ? " [DEMO — SYNTHETIC DATA]" : ""}`
-            ];
+            const isDemo =
+                /ICMP_NETWORK_SWEEP/i.test(alertType) ||
+                /SYNTHETIC DEMO DATA/i.test(description);
+
+            const cleanDescription = description
+    .replace(/synthetic demo data/gi, "")
+    .trim();
+
+const alertDescription = isDemo
+    ? `${alertType}: ${cleanDescription} [DEMO — SYNTHETIC DATA — NOT A REAL DETECTED ATTACK]`
+    : `${alertType}: ${cleanDescription}`;
+
+const values = [
+    alert.timestamp || "-",
+    alert.source_ip || "-",
+    alert.destination_ip || "-",
+    alert.severity || "UNKNOWN",
+    alertDescription
+];
+
+            if (isDemo) {
+                values[4] += " — DEMO — SYNTHETIC DATA";
+                row.classList.add("demo-alert");
+                row.title =
+                    "Synthetic demonstration data; not evidence of a real attack.";
+            }
 
             for (const value of values) {
                 const cell = document.createElement("td");
@@ -389,197 +311,145 @@ async function loadAlerts() {
                 row.appendChild(cell);
             }
 
-            if (isDemo) {
-                row.title = "Synthetic demo alert; not evidence of a real detected attack.";
-                row.classList.add("demo-alert");
-            }
-
-            alertTable.appendChild(row);
+            table.appendChild(row);
         }
+
+        updateSecurityChart(alerts);
+
+        console.log("Alert table updated from /api/alerts.");
     } catch (error) {
         console.error("Unable to load security alerts:", error.message);
+        showTableMessage("Unable to load alerts. Check the backend connection.");
     }
 }
 
+// =====================================================
+// UPDATE SECURITY CHART FROM REAL ALERTS
+// =====================================================
 
-// ==========================================
-// LOAD SECURITY ALERTS
-// ==========================================
+function updateSecurityChart(alerts) {
+    if (!securityChart) return;
 
-async function loadAlerts() {
+    const severities = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
 
-    try {
+    securityChart.data.datasets[0].data = severities.map(severity =>
+        alerts.filter(alert =>
+            String(alert.severity || "").toUpperCase() === severity
+        ).length
+    );
 
-        const response = await fetch(
-            `${API_BASE_URL}/api/alerts`
-        );
-
-        if (!response.ok) {
-            throw new Error("Failed to load security alerts");
-        }
-
-        const alerts = await response.json();
-
-        console.log("Alerts received:", alerts);
-
-        const alertTable =
-            document.getElementById("alertTable");
-
-        // Clear existing rows
-        alertTable.innerHTML = "";
-
-        alerts.forEach(alert => {
-
-            const row = document.createElement("tr");
-
-            row.innerHTML = `
-                <td>${alert.timestamp || "-"}</td>
-                <td>${alert.source_ip || "-"}</td>
-                <td>${alert.destination_ip || "-"}</td>
-                <td>Security</td>
-                <td>${alert.alert_type || "Alert"} (${alert.severity || "UNKNOWN"})</td>
-            `;
-
-            alertTable.appendChild(row);
-
-        });
-
-    } catch (error) {
-
-        console.log(
-            "Alerts unavailable:",
-            error.message
-        );
-
-    }
+    securityChart.update();
 }
 
-// ==========================================
-// START API FUNCTIONS
-// ==========================================
+// =====================================================
+// LOAD NETWORK HEALTH SCORE
+// GET /api/health-score
+// =====================================================
 
-loadStats();
-loadAlerts();
 async function loadHealthScore() {
-
     try {
+        const result = await fetchJSON("/api/health-score");
 
-        const response = await fetch(
-            `${API_BASE_URL}/api/health-score`
-        );
+        console.log("Health scores received:", result);
 
-        if (!response.ok) {
-            throw new Error("Failed to load health score");
+        // The backend returns health-score records as an array.
+        const scores = Array.isArray(result) ? result : [result];
+
+        const latest = scores.length > 0 ? scores[0] : null;
+
+        if ($("healthScore")) {
+            if (latest && latest.score !== null &&
+                latest.score !== undefined &&
+                Number.isFinite(Number(latest.score))) {
+                $("healthScore").textContent = `${latest.score}%`;
+            } else {
+                $("healthScore").textContent = "--";
+            }
         }
-
-        const data = await response.json();
-
-        console.log("Health score received:", data);
-
-        document.getElementById("healthScore").textContent =
-            `${data.score}%`;
-
     } catch (error) {
+        console.error("Unable to load network health score:", error.message);
 
-        console.log(
-            "Health score unavailable:",
-            error.message
-        );
-
+        if ($("healthScore")) {
+            $("healthScore").textContent = "--";
+        }
     }
 }
 
-loadHealthScore();
-// ==========================================
-// DASHBOARD STATUS
-// ==========================================
-
-function updateLastUpdated() {
-
-    const now = new Date();
-
-    const time =
-        now.toLocaleTimeString();
-
-    document.getElementById(
-        "lastUpdated"
-    ).textContent = time;
-}
-
-
-// ==========================================
+// =====================================================
 // BACKEND CONNECTION STATUS
-// ==========================================
+// =====================================================
 
 async function checkBackendStatus() {
-
-    const indicator =
-        document.getElementById(
-            "connectionIndicator"
-        );
-
-    const status =
-        document.getElementById(
-            "connectionStatus"
-        );
+    const indicator = $("connectionIndicator");
+    const status = $("connectionStatus");
 
     try {
+        await fetchJSON("/");
 
-        const response =
-            await fetch(
-                `${API_BASE_URL}/api/traffic`
-            );
-
-        if (!response.ok) {
-
-            throw new Error(
-                "Backend returned an error"
-            );
-
+        if (indicator) {
+            indicator.textContent = "●";
+            indicator.style.color = "#22c55e";
         }
 
-        indicator.textContent = "●";
+        if (status) {
+            status.textContent = "Backend Connected";
+        }
+    } catch (error) {
+        if (indicator) {
+            indicator.textContent = "●";
+            indicator.style.color = "#ef4444";
+        }
 
-        status.textContent =
-            "Backend Connected";
+        if (status) {
+            status.textContent = "Backend Offline";
+        }
 
+        console.error("Backend connection check failed:", error.message);
     }
-
-    catch (error) {
-
-        indicator.textContent = "●";
-
-        status.textContent =
-            "Backend Offline";
-
-    }
-
 }
 
+// =====================================================
+// LAST UPDATED
+// =====================================================
 
-// ==========================================
-// REFRESH BUTTON
-// ==========================================
+function updateLastUpdated() {
+    const element = $("lastUpdated");
 
-document
-    .getElementById("refreshButton")
-    .addEventListener("click", async () => {
+    if (element) {
+        element.textContent = new Date().toLocaleTimeString();
+    }
+}
 
-        await loadStats();
+// =====================================================
+// REFRESH DASHBOARD
+// =====================================================
 
-        await loadAlerts();
+async function refreshDashboard() {
+    await Promise.all([
+        loadStats(),
+        loadAlerts(),
+        loadTrafficChart(),
+        loadHealthScore(),
+        checkBackendStatus()
+    ]);
 
-        await checkBackendStatus();
+    updateLastUpdated();
+}
 
-        updateLastUpdated();
+function startDashboard() {
+    initialiseCharts();
 
-    });
+    const refreshButton = $("refreshButton");
 
+    if (refreshButton) {
+        refreshButton.addEventListener("click", refreshDashboard);
+    }
 
-// ==========================================
-// INITIAL STATUS CHECK
-// ==========================================
+    refreshDashboard();
+}
 
-checkBackendStatus();
-
-updateLastUpdated();
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startDashboard);
+} else {
+    startDashboard();
+}
